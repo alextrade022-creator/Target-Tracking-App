@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '../lib/helpers'
 import { PLATFORMS, PALETTE } from '../lib/constants'
-import { STAGES, stageOf } from './useBranding'
+import { STAGES, stageOf, isApproved } from './useBranding'
 import { FormatChip, TagChip, waitingDays, spokenSeconds } from './bits'
 
 const arr = (v) => (Array.isArray(v) ? v.filter(Boolean) : [])
 const words = (s) => (String(s || '').trim().match(/\S+/g) || []).length
 const STEPS = [
+  { k: 'approved', label: 'Approve', on: 'border-teal bg-teal/[0.1] text-teal' },
   { k: 'shoot', label: 'Shoot', on: 'border-orange bg-orange/[0.1] text-orange' },
   { k: 'edit', label: 'Edit', on: 'border-yellow bg-yellow/[0.12] text-yellow' },
   { k: 'post', label: 'Post', on: 'border-green bg-green/[0.1] text-green' },
@@ -63,19 +64,39 @@ export default function ScriptPage({ brand, item: b, tagMap, onBack }) {
               {arr(b.tags).map((id) => tagMap[id] && <TagChip key={id} tag={tagMap[id]} />)}
             </div>
             <div className="flex gap-1.5" role="group" aria-label="Progress">
-              {STEPS.map((st) => (
-                <button
-                  key={st.k}
-                  type="button"
-                  aria-pressed={!!b[st.k]}
-                  onClick={() => a.toggleStep(b.id, st.k)}
-                  className={cn('rounded-full border px-3 py-1 text-[12.5px] font-semibold transition-colors', b[st.k] ? st.on : 'border-hair/[0.14] text-mute hover:text-fg')}
-                >
-                  {b[st.k] ? '✓ ' : ''}{st.label}
-                </button>
-              ))}
+              {STEPS.map((st) => {
+                const on = st.k === 'approved' ? isApproved(b) : !!b[st.k]
+                // Shoot / edit / post wait for approval; approval can't be undone once shot.
+                const locked = (st.k !== 'approved' && !on && !isApproved(b)) || (st.k === 'approved' && b.shoot)
+                return (
+                  <button
+                    key={st.k}
+                    type="button"
+                    aria-pressed={on}
+                    disabled={locked}
+                    title={st.k !== 'approved' && !isApproved(b) ? 'Approve the script first' : st.k === 'approved' && b.shoot ? 'Already shot' : undefined}
+                    onClick={() => a.toggleStep(b.id, st.k)}
+                    className={cn('rounded-full border px-3 py-1 text-[12.5px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40', on ? st.on : 'border-hair/[0.14] text-mute hover:text-fg')}
+                  >
+                    {on ? '✓ ' : ''}{st.k === 'approved' && on ? 'Approved' : st.label}
+                  </button>
+                )
+              })}
             </div>
           </div>
+
+          {!isApproved(b) && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-purple/[0.08] px-4 py-3">
+              <div className="text-[13px]">
+                <b className="text-purple">Waiting for your approval.</b>{' '}
+                <span className="text-mute">Read the hook, body and CTA. Once approved, it can be shot.</span>
+              </div>
+              <button type="button" onClick={() => a.toggleStep(b.id, 'approved')} disabled={!b.hook && !b.body}
+                className="rounded-lg bg-teal px-4 py-2 text-[13px] font-semibold text-onaccent hover:bg-teal-lt disabled:opacity-40">
+                ✓ Approve script
+              </button>
+            </div>
+          )}
 
           {editing ? (
             <div className="grid gap-4">
@@ -120,6 +141,12 @@ export default function ScriptPage({ brand, item: b, tagMap, onBack }) {
               >
                 {stage.btn} →
               </button>
+            )}
+            {isApproved(b) && (
+              <div className="mt-2 flex items-center justify-between gap-2 text-[12px] text-mute">
+                <span>✓ Approved{b.approvedAt ? ' on ' + new Date(b.approvedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}</span>
+                {!b.shoot && <button type="button" onClick={() => a.toggleStep(b.id, 'approved')} className="font-medium hover:text-pink">Undo</button>}
+              </div>
             )}
             {b.post && (
               <label className="mt-2 grid gap-1 text-[12px] text-mute">

@@ -6,27 +6,42 @@ import { uid } from '../ws/lib'
 
 /* Personal branding: the same two MongoDB slices as before, so existing content
    carries over unchanged.
-     branding  — posts { id, hook, body, cta, format, shoot, edit, post,
+     branding  — posts { id, hook, body, cta, format, approved, approvedAt, shoot, edit, post,
                          platforms[], tags[] (tag ids), postedDate, createdAt, stageAt }
      brandTags — tag library { id, name, color }                                  */
 
 const arr = (v) => (Array.isArray(v) ? v.filter(Boolean) : [])
 
+// A script must be approved before it can be shot.
 export const STAGES = [
-  { k: 'idea', label: 'Script ready', next: 'Shoot', color: '#7C5AE8', btn: 'Mark shot' },
+  { k: 'idea', label: 'Needs approval', next: 'Approve', color: '#7C5AE8', btn: 'Approve' },
+  { k: 'approved', label: 'Approved', next: 'Shoot', color: '#2563EB', btn: 'Mark shot' },
   { k: 'shot', label: 'Shot', next: 'Edit', color: '#DD6A1E', btn: 'Mark edited' },
   { k: 'edited', label: 'Edited', next: 'Post', color: '#C6871B', btn: 'Mark posted' },
   { k: 'posted', label: 'Posted', next: '', color: '#16A34A', btn: '' },
 ]
-export const stageOf = (b) => (b?.post ? 'posted' : b?.edit ? 'edited' : b?.shoot ? 'shot' : 'idea')
+const IDX = Object.fromEntries(STAGES.map((s, i) => [s.k, i]))
+export const stageOf = (b) => (b?.post ? 'posted' : b?.edit ? 'edited' : b?.shoot ? 'shot' : b?.approved ? 'approved' : 'idea')
+/** Anything already shot counts as approved (posts from before approvals existed). */
+export const isApproved = (b) => !!(b?.approved || b?.shoot)
+/** Can this post be put in that stage? Shot / edited / posted need approval first. */
+export const canMove = (b, stage) => IDX[stage] <= IDX.approved || isApproved(b)
 
 /** Booleans for a board column. */
 function flagsFor(stage) {
   return {
-    shoot: stage !== 'idea',
-    edit: stage === 'edited' || stage === 'posted',
+    approved: stage !== 'idea',
+    shoot: IDX[stage] >= IDX.shot,
+    edit: IDX[stage] >= IDX.edited,
     post: stage === 'posted',
   }
+}
+function moved(b, stage, now) {
+  const next = { ...b, ...flagsFor(stage), stageAt: now }
+  if (next.approved && !b.approvedAt) next.approvedAt = now
+  if (!next.approved) next.approvedAt = 0
+  if (stage === 'posted' && !b.postedDate) next.postedDate = iso(new Date(now))
+  return next
 }
 
 export function useBranding() {
@@ -37,7 +52,7 @@ export function useBranding() {
     tag: 'all', // all | <tag id>
     openId: '',
     view: 'board', // board | table
-    stab: 'all', // table tab: all | idea | shot | edited | posted
+    stab: 'all', // table tab: all | idea | approved | shot | edited | posted
     page: 1, // table page (20 per page)
     sort: { k: 'wait', dir: -1 }, // table sort: longest waiting first
   })
@@ -86,26 +101,15 @@ export function useBranding() {
 
   /** Put a post in a board column (drag, or the "Mark …" button). */
   const moveTo = useCallback((id, stage) => {
-    edit(id, (b) => {
-      if (stageOf(b) === stage) return b
-      const next = { ...b, ...flagsFor(stage), stageAt: Date.now() }
-      if (stage === 'posted' && !b.postedDate) next.postedDate = iso(new Date())
-      return next
-    })
+    edit(id, (b) => (stageOf(b) === stage || !canMove(b, stage) ? b : moved(b, stage, Date.now())))
   }, [edit])
 
   /** Bulk move from the table. */
   const moveMany = useCallback((ids, stage) => {
     const set = new Set(ids)
     const now = Date.now()
-    const today = iso(new Date())
     update((p) => ({
-      items: arr(p.items).map((b) => {
-        if (!set.has(b.id) || stageOf(b) === stage) return b
-        const next = { ...b, ...flagsFor(stage), stageAt: now }
-        if (stage === 'posted' && !b.postedDate) next.postedDate = today
-        return next
-      }),
+      items: arr(p.items).map((b) => (!set.has(b.id) || stageOf(b) === stage || !canMove(b, stage) ? b : moved(b, stage, now))),
     }))
   }, [update])
 
@@ -113,7 +117,10 @@ export function useBranding() {
   const toggleStep = useCallback((id, step) => {
     edit(id, (b) => {
       const on = !b[step]
+      if (on && step !== 'approved' && !isApproved(b)) return b // approve the script first
+      if (!on && step === 'approved' && b.shoot) return b // already shot: approval stays
       const next = { ...b, [step]: on, stageAt: Date.now() }
+      if (step === 'approved') next.approvedAt = on ? Date.now() : 0
       if (on && step === 'post') { next.shoot = true; next.edit = true; if (!b.postedDate) next.postedDate = iso(new Date()) }
       if (on && step === 'edit') next.shoot = true
       if (!on && step === 'shoot') { next.edit = false; next.post = false }

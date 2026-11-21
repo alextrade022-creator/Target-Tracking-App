@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { cn } from '../lib/helpers'
-import { STAGES, stageOf } from './useBranding'
+import { STAGES, stageOf, canMove, isApproved } from './useBranding'
 import { FormatChip, PlatformDots, TagChip, shortDate, waitingDays, spokenSeconds } from './bits'
 
 const PER_PAGE = 20
@@ -8,6 +8,7 @@ const arr = (v) => (Array.isArray(v) ? v.filter(Boolean) : [])
 const stIdx = (k) => STAGES.findIndex((x) => x.k === k)
 const TABS = [{ k: 'all', label: 'All' }].concat(STAGES)
 const STEPS = [
+  { k: 'approved', short: 'A', label: 'Approve', on: 'border-teal bg-teal/[0.12] text-teal' },
   { k: 'shoot', short: 'S', label: 'Shoot', on: 'border-orange bg-orange/[0.12] text-orange' },
   { k: 'edit', short: 'E', label: 'Edit', on: 'border-yellow bg-yellow/[0.14] text-yellow' },
   { k: 'post', short: 'P', label: 'Post', on: 'border-green bg-green/[0.12] text-green' },
@@ -62,7 +63,15 @@ export default function BrandTable({ brand, items, tagMap }) {
 
   const toggle = (id) => setSel((old) => { const n = new Set(old); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const toggleAll = () => setSel((old) => { const n = new Set(old); rows.forEach((b) => (allOnPage ? n.delete(b.id) : n.add(b.id))); return n })
-  const bulk = (stage) => { a.moveMany(chosen, stage); setSel(new Set()) }
+  const [skipped, setSkipped] = useState('')
+  // Unapproved scripts can't jump to shot / edited / posted; they're left where they are.
+  const bulk = (stage) => {
+    const blocked = chosen.filter((id) => !canMove(items.find((b) => b.id === id), stage)).length
+    a.moveMany(chosen, stage)
+    setSel(new Set())
+    setSkipped(blocked ? `${blocked} not moved: approve ${blocked === 1 ? 'its script' : 'their scripts'} first.` : '')
+  }
+  useEffect(() => { if (!skipped) return undefined; const t = setTimeout(() => setSkipped(''), 5000); return () => clearTimeout(t) }, [skipped])
   const goPage = (n) => { a.setPage(n); document.getElementById('brand-table')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }
 
   return (
@@ -98,6 +107,8 @@ export default function BrandTable({ brand, items, tagMap }) {
             ))}
             <button type="button" onClick={() => setSel(new Set())} className="px-2 py-1.5 font-medium text-mute hover:text-fg">Clear</button>
           </div>
+        ) : skipped ? (
+          <span role="status" className="text-[12.5px] font-medium text-purple">{skipped}</span>
         ) : (
           <input type="search" className="field w-full py-2 sm:w-[260px]" placeholder="Search hooks and scripts…" aria-label="Search posts" value={q} onChange={(e) => { setQ(e.target.value); a.setPage(1) }} />
         )}
@@ -144,24 +155,29 @@ export default function BrandTable({ brand, items, tagMap }) {
                       onChange={(e) => a.moveTo(b.id, e.target.value)}
                       aria-label="Stage"
                     >
-                      {STAGES.map((x) => <option key={x.k} value={x.k}>{x.label}</option>)}
+                      {STAGES.map((x) => <option key={x.k} value={x.k} disabled={!canMove(b, x.k)}>{x.label}{canMove(b, x.k) ? '' : ' (approve first)'}</option>)}
                     </select>
                   </td>
                   <td className="px-2.5 py-2">
                     <span className="inline-flex gap-1">
-                      {STEPS.map((x) => (
-                        <button
-                          key={x.k}
-                          type="button"
-                          title={x.label}
-                          aria-label={x.label}
-                          aria-pressed={!!b[x.k]}
-                          onClick={() => a.toggleStep(b.id, x.k)}
-                          className={cn('h-6 w-[26px] rounded-md border text-[10.5px] font-bold', b[x.k] ? x.on : 'border-hair/[0.14] text-mute2 hover:text-fg')}
-                        >
-                          {x.short}
-                        </button>
-                      ))}
+                      {STEPS.map((x) => {
+                        const on = x.k === 'approved' ? isApproved(b) : !!b[x.k]
+                        const locked = (x.k !== 'approved' && !on && !isApproved(b)) || (x.k === 'approved' && b.shoot)
+                        return (
+                          <button
+                            key={x.k}
+                            type="button"
+                            title={x.k !== 'approved' && !isApproved(b) ? 'Approve the script first' : x.label}
+                            aria-label={x.label}
+                            aria-pressed={on}
+                            disabled={locked}
+                            onClick={() => a.toggleStep(b.id, x.k)}
+                            className={cn('h-6 w-[26px] rounded-md border text-[10.5px] font-bold disabled:cursor-not-allowed disabled:opacity-40', on ? x.on : 'border-hair/[0.14] text-mute2 hover:text-fg')}
+                          >
+                            {x.short}
+                          </button>
+                        )
+                      })}
                     </span>
                   </td>
                   <td className="px-2.5 py-2"><PlatformDots list={b.platforms} /></td>

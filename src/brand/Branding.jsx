@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { cn } from '../lib/helpers'
 import { PageHeader } from '../ws/ui'
 import { PALETTE } from '../lib/constants'
 import { Modal } from '../crm/bits'
 import ScriptPage from './ScriptPage'
 import BrandTable from './BrandTable'
-import { STAGES, stageOf } from './useBranding'
+import { STAGES, stageOf, canMove } from './useBranding'
 import { FormatChip, PlatformDots, TagChip, Swatches, shortDate, waitingDays } from './bits'
 
 const arr = (v) => (Array.isArray(v) ? v.filter(Boolean) : [])
@@ -19,7 +19,7 @@ export default function Branding({ brand }) {
   const visible = items.filter((b) => (s.format === 'all' || (b.format || 'short') === s.format) && (s.tag === 'all' || arr(b.tags).includes(s.tag)))
   const byStage = (k) => visible.filter((b) => stageOf(b) === k)
   const counts = Object.fromEntries(STAGES.map((st) => [st.k, byStage(st.k).length]))
-  const busiest = STAGES.slice(0, 3).reduce((x, y) => (counts[y.k] > counts[x.k] ? y : x), STAGES[0])
+  const busiest = STAGES.slice(0, -1).reduce((x, y) => (counts[y.k] > counts[x.k] ? y : x), STAGES[0])
   const stuck = counts[busiest.k] >= STUCK_AT ? busiest : null
   const active = items.find((b) => b.id === s.openId)
 
@@ -28,6 +28,14 @@ export default function Branding({ brand }) {
   const [dragId, setDragId] = useState('')
   const [over, setOver] = useState('')
   const [managing, setManaging] = useState(false)
+  const [notice, setNotice] = useState('')
+  useEffect(() => { if (!notice) return undefined; const t = setTimeout(() => setNotice(''), 4500); return () => clearTimeout(t) }, [notice])
+  // Shot / edited / posted need an approved script.
+  const tryMove = (id, stage) => {
+    const b = items.find((x) => x.id === id)
+    if (b && !canMove(b, stage)) { setNotice(`Approve “${(b.hook || b.body || 'this post').slice(0, 60)}” before moving it to ${STAGES.find((x) => x.k === stage).label}.`); return }
+    a.moveTo(id, stage)
+  }
 
   if (active) return <ScriptPage brand={brand} item={active} tagMap={tagMap} onBack={() => a.open('')} />
 
@@ -58,12 +66,17 @@ export default function Branding({ brand }) {
             <b className="text-yellow">{counts[stuck.k]} videos are waiting at “{stuck.label}”.</b>{' '}
             {stuck.k === 'shot' ? 'Editing is the bottleneck. Block an editing hour, or hand these to an editor.'
               : stuck.k === 'edited' ? 'They are ready. Post or schedule them before making more.'
-                : 'Shoot these before writing new ones.'}
+                : stuck.k === 'approved' ? 'They are approved and ready. Plan a shoot day.'
+                  : 'Review and approve these scripts so they can be shot.'}
           </span>
         </div>
       )}
 
-      <div className="panel mb-4 grid grid-cols-4 p-1">
+      {notice && (
+        <div role="status" className="mb-4 rounded-xl bg-purple/[0.1] px-4 py-3 text-[13px] text-fg">{notice}</div>
+      )}
+
+      <div className="panel mb-4 grid grid-cols-3 p-1 sm:grid-cols-5">
         {STAGES.map((st, i) => {
           const on = s.view === 'table' && s.stab === st.k
           return (
@@ -118,7 +131,7 @@ export default function Branding({ brand }) {
                     aria-label={st.label}
                     onDragOver={(e) => { if (!dragId) return; e.preventDefault(); if (over !== st.k) setOver(st.k) }}
                     onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver('') }}
-                    onDrop={(e) => { e.preventDefault(); if (dragId) a.moveTo(dragId, st.k); setDragId(''); setOver('') }}
+                    onDrop={(e) => { e.preventDefault(); if (dragId) tryMove(dragId, st.k); setDragId(''); setOver('') }}
                     className={cn(
                       'min-h-[380px] rounded-2xl border-2 border-dashed p-2.5 transition-colors',
                       over === st.k ? 'border-teal bg-teal/[0.06]' : 'border-transparent bg-hair/[0.04]',
@@ -140,7 +153,7 @@ export default function Branding({ brand }) {
                           tagMap={tagMap}
                           dragging={dragId === b.id}
                           onOpen={() => a.open(b.id)}
-                          onNext={() => a.moveTo(b.id, STAGES[STAGES.findIndex((x) => x.k === st.k) + 1].k)}
+                          onNext={() => tryMove(b.id, STAGES[STAGES.findIndex((x) => x.k === st.k) + 1].k)}
                           onDragStart={(e) => { setDragId(b.id); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', b.id) } catch { /* ignore */ } }}
                           onDragEnd={() => { setDragId(''); setOver('') }}
                         />
