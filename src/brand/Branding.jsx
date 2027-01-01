@@ -5,7 +5,7 @@ import { PALETTE } from '../lib/constants'
 import { Modal } from '../ws/ui'
 import ScriptPage from './ScriptPage'
 import BrandTable from './BrandTable'
-import { STAGES, stageOf, canMove } from './useBranding'
+import { STAGES, stageOf, canMove, sortColumn, hasOwnOrder } from './useBranding'
 import { FormatChip, PlatformDots, TagChip, Swatches, shortDate, waitingDays } from './bits'
 
 const arr = (v) => (Array.isArray(v) ? v.filter(Boolean) : [])
@@ -26,7 +26,8 @@ export default function Branding({ brand }) {
   const [hook, setHook] = useState('')
   const [format, setFormat] = useState('short')
   const [dragId, setDragId] = useState('')
-  const [over, setOver] = useState('')
+  const [drop, setDrop] = useState(null) // { stage, beforeId } where the dragged card would land
+  const over = drop?.stage || ''
   const [managing, setManaging] = useState(false)
   const [notice, setNotice] = useState('')
   useEffect(() => { if (!notice) return undefined; const t = setTimeout(() => setNotice(''), 4500); return () => clearTimeout(t) }, [notice])
@@ -36,6 +37,27 @@ export default function Branding({ brand }) {
     if (b && !canMove(b, stage)) { setNotice(`Approve “${(b.hook || b.body || 'this post').slice(0, 60)}” before moving it to ${STAGES.find((x) => x.k === stage).label}.`); return }
     a.moveTo(id, stage)
   }
+  // Drop a card at a spot in a column (same column = reorder).
+  const tryPlace = (id, stage, beforeId, list) => {
+    const b = items.find((x) => x.id === id)
+    if (!b) return
+    if (stageOf(b) === stage) {
+      const i = list.findIndex((x) => x.id === id)
+      const next = list[i + 1]?.id || ''
+      if (beforeId === id || beforeId === next) return // dropped where it already was
+    } else if (!canMove(b, stage)) {
+      setNotice(`Approve “${(b.hook || b.body || 'this post').slice(0, 60)}” before moving it to ${STAGES.find((x) => x.k === stage).label}.`)
+      return
+    }
+    a.place(id, stage, beforeId)
+  }
+  // Which card the pointer is above: the first card whose middle is below it.
+  const spotAt = (e) => {
+    const cards = [...e.currentTarget.querySelectorAll('[data-card]')].filter((el) => el.dataset.card !== dragId)
+    const hit = cards.find((el) => { const r = el.getBoundingClientRect(); return e.clientY < r.top + r.height / 2 })
+    return hit ? hit.dataset.card : ''
+  }
+  const endDrag = () => { setDragId(''); setDrop(null) }
 
   if (active) return <ScriptPage brand={brand} item={active} tagMap={tagMap} onBack={() => a.open('')} />
 
@@ -122,16 +144,22 @@ export default function Branding({ brand }) {
             <Pane hidden={s.view !== 'board'} label="Board">
             <div className="-mx-1 grid grid-flow-col auto-cols-[minmax(250px,1fr)] gap-3 overflow-x-auto px-1 pb-3">
               {STAGES.map((st) => {
-                const list = byStage(st.k).sort((x, y) => (st.k === 'posted'
-                  ? String(y.postedDate || '').localeCompare(String(x.postedDate || ''))
-                  : (x.stageAt || x.createdAt || 0) - (y.stageAt || y.createdAt || 0)))
+                const list = sortColumn(byStage(st.k), st.k)
+                const own = hasOwnOrder(list)
+                const line = (id) => drop && drop.stage === st.k && drop.beforeId === id && dragId !== id
+                  && <div aria-hidden="true" className="h-[3px] rounded-full bg-teal" />
                 return (
                   <section
                     key={st.k}
                     aria-label={st.label}
-                    onDragOver={(e) => { if (!dragId) return; e.preventDefault(); if (over !== st.k) setOver(st.k) }}
-                    onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver('') }}
-                    onDrop={(e) => { e.preventDefault(); if (dragId) tryMove(dragId, st.k); setDragId(''); setOver('') }}
+                    onDragOver={(e) => {
+                      if (!dragId) return
+                      e.preventDefault()
+                      const beforeId = spotAt(e)
+                      if (drop?.stage !== st.k || drop?.beforeId !== beforeId) setDrop({ stage: st.k, beforeId })
+                    }}
+                    onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDrop(null) }}
+                    onDrop={(e) => { e.preventDefault(); if (dragId) tryPlace(dragId, st.k, spotAt(e), list); endDrag() }}
                     className={cn(
                       'min-h-[380px] rounded-2xl border-2 border-dashed p-2.5 transition-colors',
                       over === st.k ? 'border-teal bg-teal/[0.06]' : 'border-transparent bg-hair/[0.04]',
@@ -143,9 +171,14 @@ export default function Branding({ brand }) {
                       <span className="flex-1 text-[13px] font-semibold">{st.label}</span>
                       <span className="rounded-full bg-surface px-2 text-[12px] font-semibold text-mute">{list.length}</span>
                     </header>
-                    <div className="px-1 pb-2.5 text-[11.5px] text-mute2">{st.next ? `Next: ${st.next.toLowerCase()} · oldest first` : 'Newest first'}</div>
+                    <div className="flex items-center gap-2 px-1 pb-2.5 text-[11.5px] text-mute2">
+                      <span className="flex-1">{st.next ? `Next: ${st.next.toLowerCase()} · ` : ''}{own ? 'your order' : st.next ? 'oldest first' : 'newest first'}</span>
+                      {own && <button type="button" onClick={() => a.resetOrder(st.k)} title={st.next ? 'Sort this column oldest first again' : 'Sort this column newest first again'} className="font-medium hover:text-fg">Reset order</button>}
+                    </div>
                     <div className="flex flex-col gap-2">
-                      {list.map((b) => (
+                      {list.map((b, i) => (
+                        <div key={b.id} className="contents">
+                        {line(b.id)}
                         <Card
                           key={b.id}
                           b={b}
@@ -155,9 +188,16 @@ export default function Branding({ brand }) {
                           onOpen={() => a.open(b.id)}
                           onNext={() => tryMove(b.id, STAGES[STAGES.findIndex((x) => x.k === st.k) + 1].k)}
                           onDragStart={(e) => { setDragId(b.id); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', b.id) } catch { /* ignore */ } }}
-                          onDragEnd={() => { setDragId(''); setOver('') }}
+                          onDragEnd={endDrag}
+                          // Alt + ↑ / ↓ moves the focused card up or down its column.
+                          onNudge={(dir) => {
+                            if (dir < 0 && i > 0) a.place(b.id, st.k, list[i - 1].id)
+                            if (dir > 0 && i < list.length - 1) a.place(b.id, st.k, list[i + 2]?.id || '')
+                          }}
                         />
+                        </div>
                       ))}
+                      {line('')}
                       {list.length === 0 && <div className="rounded-xl border border-dashed border-hair/[0.12] px-2 py-5 text-center text-[12px] text-mute2">Nothing here</div>}
                     </div>
                   </section>
@@ -237,15 +277,21 @@ function Pill({ on, onClick, color, children }) {
   )
 }
 
-function Card({ b, st, tagMap, dragging, onOpen, onNext, onDragStart, onDragEnd }) {
+function Card({ b, st, tagMap, dragging, onOpen, onNext, onDragStart, onDragEnd, onNudge }) {
   const wait = waitingDays(b)
   const title = b.hook || b.body || 'Untitled'
   return (
     <article
       draggable
       tabIndex={0}
+      data-card={b.id}
+      title="Drag to move it up, down or to another column (or Alt + ↑ / ↓)"
       onClick={onOpen}
-      onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return
+        if (e.key === 'Enter') onOpen()
+        if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); onNudge(e.key === 'ArrowUp' ? -1 : 1) }
+      }}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       className={cn(

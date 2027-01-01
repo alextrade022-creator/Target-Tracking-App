@@ -37,12 +37,27 @@ function flagsFor(stage) {
   }
 }
 function moved(b, stage, now) {
-  const next = { ...b, ...flagsFor(stage), stageAt: now }
+  // A post arriving in a new column drops its old position (rank) there.
+  const next = { ...b, ...flagsFor(stage), stageAt: now, rank: null }
   if (next.approved && !b.approvedAt) next.approvedAt = now
   if (!next.approved) next.approvedAt = 0
   if (stage === 'posted' && !b.postedDate) next.postedDate = iso(new Date(now))
   return next
 }
+
+const hasRank = (b) => typeof b.rank === 'number'
+/** Cards of one column in board order: your own order (rank) where you set one,
+   the rest by the default (oldest first; Posted newest first). New arrivals go at
+   the end of a column, or the top of Posted. */
+export function sortColumn(list, stage) {
+  const byDefault = (x, y) => (stage === 'posted'
+    ? String(y.postedDate || '').localeCompare(String(x.postedDate || '')) || (y.stageAt || 0) - (x.stageAt || 0)
+    : (x.stageAt || x.createdAt || 0) - (y.stageAt || y.createdAt || 0))
+  const ranked = list.filter(hasRank).sort((x, y) => x.rank - y.rank)
+  const rest = list.filter((b) => !hasRank(b)).sort(byDefault)
+  return stage === 'posted' ? rest.concat(ranked) : ranked.concat(rest)
+}
+export const hasOwnOrder = (list) => list.some(hasRank)
 
 export function useBranding() {
   const [s, setS] = useState({
@@ -104,6 +119,28 @@ export function useBranding() {
     edit(id, (b) => (stageOf(b) === stage || !canMove(b, stage) ? b : moved(b, stage, Date.now())))
   }, [edit])
 
+  /** Drag a card to a spot in a column: `beforeId` is the card it lands above
+     (empty = bottom). Moves stage too when dropped in another column. */
+  const place = useCallback((id, stage, beforeId) => {
+    const now = Date.now()
+    update((p) => {
+      const items = arr(p.items)
+      const b = items.find((x) => x.id === id)
+      if (!b || (stageOf(b) !== stage && !canMove(b, stage))) return {}
+      const self = stageOf(b) === stage ? b : moved(b, stage, now)
+      const col = sortColumn(items.filter((x) => x.id !== id && stageOf(x) === stage), stage)
+      const at = beforeId ? col.findIndex((x) => x.id === beforeId) : -1
+      col.splice(at < 0 ? col.length : at, 0, self)
+      const rank = new Map(col.map((x, i) => [x.id, i]))
+      return { items: items.map((x) => (x.id === id ? { ...self, rank: rank.get(id) } : rank.has(x.id) ? { ...x, rank: rank.get(x.id) } : x)) }
+    })
+  }, [update])
+
+  /** Go back to the automatic order in one column. */
+  const resetOrder = useCallback((stage) => {
+    update((p) => ({ items: arr(p.items).map((b) => (stageOf(b) === stage && hasRank(b) ? { ...b, rank: null } : b)) }))
+  }, [update])
+
   /** Bulk move from the table. */
   const moveMany = useCallback((ids, stage) => {
     const set = new Set(ids)
@@ -119,7 +156,7 @@ export function useBranding() {
       const on = !b[step]
       if (on && step !== 'approved' && !isApproved(b)) return b // approve the script first
       if (!on && step === 'approved' && b.shoot) return b // already shot: approval stays
-      const next = { ...b, [step]: on, stageAt: Date.now() }
+      const next = { ...b, [step]: on, stageAt: Date.now(), rank: null }
       if (step === 'approved') next.approvedAt = on ? Date.now() : 0
       if (on && step === 'post') { next.shoot = true; next.edit = true; if (!b.postedDate) next.postedDate = iso(new Date()) }
       if (on && step === 'edit') next.shoot = true
@@ -156,6 +193,6 @@ export function useBranding() {
 
   return {
     state: s,
-    actions: { setFormat, setTag, setView, setStab, setPage, setSort, showStage, open, add, patch, moveTo, moveMany, toggleStep, togglePlatform, toggleTag, remove, addTag, patchTag, removeTag },
+    actions: { setFormat, setTag, setView, setStab, setPage, setSort, showStage, open, add, patch, moveTo, moveMany, place, resetOrder, toggleStep, togglePlatform, toggleTag, remove, addTag, patchTag, removeTag },
   }
 }
