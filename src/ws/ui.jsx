@@ -291,3 +291,34 @@ export function TaskAdder({ ws, bizId: fixedBiz, meetingId = '', placeholder = '
     </div>
   )
 }
+
+const TONES = {
+  green: 'bg-green/[0.1] text-green',
+  amber: 'bg-yellow/[0.12] text-yellow',
+  red: 'bg-pink/[0.1] text-pink',
+  blue: 'bg-teal/[0.08] text-teal',
+  slate: 'bg-hair/[0.06] text-mute',
+}
+
+export function Chip({ tone = 'slate', children }) {
+  return <span className={cn('inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium', TONES[tone])}>{children}</span>
+}
+
+export function Modal({ title, hint, children, onClose, width = 480 }) {
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-black/40 p-4 sm:items-center"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}
+      onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}
+    >
+      <div className="w-full rounded-2xl bg-surface p-5 shadow-2xl" style={{ maxWidth: width }}>
+        <h2 className="font-head text-[18px] font-semibold">{title}</h2>
+        {hint && <p className="mt-1 text-[13px] text-mute">{hint}</p>}
+        <div className="mt-4">{children}</div>
+      </div>
+    </div>
+  )
+}

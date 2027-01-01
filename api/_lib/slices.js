@@ -30,16 +30,12 @@ export const DEFAULTS = Object.freeze({
   wsBusinesses: [], // workspace: businesses + their departments
   wsTasks: [], // workspace: tasks (personal + delegated to departments)
   wsMeetings: [], // workspace: meeting notes
-  pfTxns: [], // personal finance: income/expense transactions
-  pfInvestments: [], // personal finance: investment holdings
-  pfGoals: [], // personal finance: savings goals
-  pfSavings: [], // personal finance: bank/cash balances
-  pfEmis: [], // personal finance: loans & EMIs
-  pfSettings: {}, // personal finance: emergency-fund settings, import history
   crmLeads: [], // consultation leads (pipeline, follow-ups, activity)
   crmSettings: {}, // consultation leads: { migrated } flag for the old pipeline import
   paySales: [], // client payments: sales with plans, payments, reminders, notes
   paySettings: {}, // client payments: sign-off, UPI, receipt details, counters
+  invLeads: [], // investment advising leads (status, KYC, account, brokerage, MF, insurance, Wealthy app)
+  invSettings: {}, // investment leads: { options: dropdown choices, next: next Lead ID number }
   nbNotes: [], // notes & journal: notes made of blocks (text, points, table, mind map, whiteboard)
 })
 

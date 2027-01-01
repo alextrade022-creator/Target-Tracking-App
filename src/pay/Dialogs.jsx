@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { cn } from '../lib/helpers'
 import { Label } from '../ws/ui'
-import { Modal } from '../crm/bits'
+import { Modal } from '../ws/ui'
 import {
   MODES, SERVICES, DEFAULT_SETTINGS, arr, num, inr, longDate, shortDate, todayIso, addDays, workFor,
   balanceOf, allocate, nextDue, inWords, receiptFigures, receiptText, reminderMessage, waLink, hasPhone, splitPlan,

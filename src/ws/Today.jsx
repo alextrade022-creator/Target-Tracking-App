@@ -1,12 +1,14 @@
 import { iso } from '../lib/helpers'
 import { greeting, longDate } from './lib'
 import { PageHeader, Section, TaskRow, TaskAdder, BizChip, Empty } from './ui'
-import { FollowUp } from '../crm/bits'
-import { arr, isDue, stageLabel, CONSULTING_ID } from '../crm/lib'
-import { Chip } from '../pf/ui'
+import { pretty } from '../lib/helpers'
+import { arr, optionsOf, isDue, nextStep } from '../inv/lib'
+
+const CONSULTING_ID = 'consulting'
+import { Chip } from './ui'
 import { dueItems, dueStatus, inr as rupees } from '../pay/lib'
 
-export default function Today({ ws, crm, pay }) {
+export default function Today({ ws, inv, pay }) {
   const { state: s, sel, actions: a } = ws
   const today = iso(new Date())
   const open = sel.tasks.filter((t) => t.status !== 'done')
@@ -26,14 +28,16 @@ export default function Today({ ws, crm, pay }) {
     if (t.due && t.due < today) g.overdue += 1
   })
   const groupList = Object.values(groups).sort((x, y) => y.count - x.count)
-  // Consultation lead follow-ups (shown for All businesses or Business Consultation)
-  const showLeads = !!crm && (s.bizId === 'all' || s.bizId === CONSULTING_ID)
+  // Investment lead follow-ups due today or earlier (shown for All businesses)
+  const showLeads = !!inv && s.bizId === 'all'
+  const invOpts = optionsOf(inv?.state.settings)
   const leadsDue = showLeads
-    ? arr(crm.state.leads).filter((l) => isDue(l, today)).sort((x, y) => x.followUp.localeCompare(y.followUp))
+    ? arr(inv.state.leads).filter((l) => isDue(l, invOpts, today)).sort((x, y) => x.followUp.localeCompare(y.followUp))
     : []
-  const openLead = (id) => { crm.actions.openLead(id); a.go('leads') }
-  // Client payments due today or overdue
-  const payDue = showLeads && pay
+  const openLead = (id) => { inv.actions.openLead(id); a.go('leads') }
+  // Client payments due today or overdue (All businesses or Business Consultation)
+  const showPay = !!pay && (s.bizId === 'all' || s.bizId === CONSULTING_ID)
+  const payDue = showPay
     ? arr(pay.state.sales).flatMap(dueItems).filter((x) => x.due <= today).sort((x, y) => x.due.localeCompare(y.due))
     : []
   const openSale = (id) => { pay.actions.openSale(id); a.go('payments') }
@@ -62,7 +66,7 @@ export default function Today({ ws, crm, pay }) {
         </div>
 
         <div className="flex flex-col gap-5 xl:col-span-2">
-          {showLeads && pay && (
+          {showPay && (
             <Section
               title="Payments to collect"
               right={<button type="button" onClick={() => { pay.actions.setView('due'); a.go('payments') }} className="text-[12.5px] font-medium text-teal hover:text-teal-lt">All payments →</button>}
@@ -93,10 +97,10 @@ export default function Today({ ws, crm, pay }) {
 
           {showLeads && (
             <Section
-              title="Lead follow-ups"
-              right={<button type="button" onClick={() => a.go('leads')} className="text-[12.5px] font-medium text-teal hover:text-teal-lt">Pipeline →</button>}
+              title="Investment lead follow-ups"
+              right={<button type="button" onClick={() => a.go('leads')} className="text-[12.5px] font-medium text-teal hover:text-teal-lt">All leads →</button>}
             >
-              {leadsDue.length === 0 && <Empty>No lead follow-ups due today.</Empty>}
+              {leadsDue.length === 0 && <Empty>No investment lead follow-ups due today.</Empty>}
               {leadsDue.map((l) => (
                 <button
                   key={l.id}
@@ -106,9 +110,9 @@ export default function Today({ ws, crm, pay }) {
                 >
                   <div className="min-w-0">
                     <div className="truncate text-[14px] font-medium">{l.name || 'N/A'}</div>
-                    <div className="mt-0.5 truncate text-[12px] text-mute">{stageLabel(l.stage)} · {l.phone || 'N/A'}</div>
+                    <div className="mt-0.5 truncate text-[12px] text-mute">{l.code} · {nextStep(l, invOpts).text}{l.phone ? ' · ' + l.phone : ''}</div>
                   </div>
-                  <span className="text-[12px]"><FollowUp l={l} today={today} /></span>
+                  <span className={l.followUp < today ? 'whitespace-nowrap text-[12px] font-semibold text-pink' : 'whitespace-nowrap text-[12px] font-semibold text-yellow'}>{l.followUp < today ? 'Overdue · ' + pretty(l.followUp) : 'Today'}</span>
                 </button>
               ))}
             </Section>

@@ -9,10 +9,9 @@ const NAV = [
   { k: 'meetings', label: 'Meetings', icon: '✎' },
   { k: 'calendar', label: 'Calendar', icon: '▦' },
   { k: 'notes', label: 'Notes & journal', icon: '▤' },
-  { k: 'leads', label: 'Consultation leads', icon: '◇' },
+  { k: 'leads', label: 'Investment leads', icon: '◇' },
   { k: 'payments', label: 'Client payments', icon: '₹' },
   { k: 'branding', label: 'Personal branding', icon: '✦' },
-  { k: 'finance', label: 'Personal finance', icon: '◔' },
   { k: 'settings', label: 'Businesses', icon: '⚙' },
 ]
 

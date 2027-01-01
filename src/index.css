@@ -95,6 +95,19 @@
   .select:focus {
     @apply border-teal/60;
   }
+  /* Small coloured dropdown used inside table cells (investment leads). */
+  .pill-select {
+    @apply box-border rounded-md border-0 py-1 pl-2 pr-6 text-[12px] font-semibold outline-none appearance-none cursor-pointer;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+      linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: calc(100% - 12px) 55%, calc(100% - 8px) 55%;
+    background-size: 4px 4px, 4px 4px;
+    background-repeat: no-repeat;
+    max-width: 170px;
+  }
+  .pill-select:focus-visible {
+    @apply ring-2 ring-teal/60;
+  }
   .mono {
     @apply font-mono;
   }

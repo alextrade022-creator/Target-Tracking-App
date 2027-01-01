@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '../lib/helpers'
 import { PageHeader, Seg, Empty } from '../ws/ui'
-import { Chip } from '../pf/ui'
+import { Chip } from '../ws/ui'
 import SaleDrawer from './SaleDrawer'
 import { PaymentDialog, ReceiptDialog, ReminderDialog, PlanDialog, SaleDialog, SettingsDialog } from './Dialogs'
 import {

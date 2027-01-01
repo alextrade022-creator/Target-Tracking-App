@@ -9,8 +9,7 @@ export const SLICE_KEYS = [
   'done', 'custom', 'notes', 'edits', 'hidden',
   'todos', 'archive', 'meetings', 'goals', 'goalEdits', 'branding', 'brandTags', 'leads',
   'wsBusinesses', 'wsTasks', 'wsMeetings',
-  'pfTxns', 'pfInvestments', 'pfGoals', 'pfSavings', 'pfEmis', 'pfSettings',
-  'crmLeads', 'crmSettings', 'paySales', 'paySettings', 'nbNotes',
+  'crmLeads', 'crmSettings', 'paySales', 'paySettings', 'nbNotes', 'invLeads', 'invSettings',
 ]
 
 const WRITE_DELAY = 400 // ms
